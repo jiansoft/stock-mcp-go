@@ -17,16 +17,14 @@ func signalFilterSchemas(target string) (*jsonschema.Schema, *jsonschema.Schema)
 	kind := &jsonschema.Schema{
 		Type: "string",
 		Enum: kinds,
-		Description: "只" + target + "這種訊號(選填):golden_cross 黃金交叉、death_cross 死亡交叉、cross_above 收盤站上均線或 RS 向上穿越、" +
-			"cross_below 收盤跌破均線或 RS 向下穿越、overbought 超買、oversold 超賣、new_high 52 週新高、new_low 52 週新低、breakout 區間整理後帶量突破、failed 假突破(區間突破後 10 個交易日內收盤第一次跌回突破價之下)",
+		Description: "只" + target + "這種訊號(選填):golden_cross/death_cross 黃金/死亡交叉、cross_above/cross_below 站上/跌破均線或 RS 穿越、" +
+			"overbought/oversold 超買/超賣、new_high/new_low 52 週新高/新低、breakout 區間帶量突破、failed 突破後 10 日內跌回突破價",
 	}
 	indicator := &jsonschema.Schema{
 		Type: "string",
 		Enum: indicators,
-		Description: "只" + target + "這個來源的訊號(選填):ma5_ma20、ma20_ma60(均線交叉)、kd、macd、" +
-			"close_ma20/close_ma60/close_ma240(收盤站上或跌破月/季/年線)、rsi14、52_week(52 週新高新低)、" +
-			"rs80/rs50(相對強度分數比前一個交易日站上或跌破 80/50 分)、" +
-			"range_breakout(區間突破:前 30 日整理幅度 20% 內,收盤帶前 20 日均量 1.5 倍以上突破整理高點,且離突破價不超過 5%;種類 breakout 為突破、failed 為假突破)",
+		Description: "只" + target + "這個來源的訊號(選填):ma5_ma20、ma20_ma60 均線交叉;close_ma20/60/240 收盤站上或跌破月/季/年線;" +
+			"52_week 新高新低;rs80/rs50 RS 穿越 80/50 分;range_breakout 前 30 日整理幅度 20% 內、帶 1.5 倍均量突破",
 	}
 	return kind, indicator
 }
@@ -77,11 +75,10 @@ func groupBySchema(target string) *jsonschema.Schema {
 // rsScoreBoundSchema 描述相對強度分數上下限參數:1 至 99 的整數。
 func rsScoreBoundSchema(description string) *jsonschema.Schema {
 	return &jsonschema.Schema{
-		Type:    "integer",
-		Minimum: ptr(1.0),
-		Maximum: ptr(99.0),
-		Description: description + ";分數以上市櫃普通股(不含 ETF、特別股)計算,99 最強。有設定時,訊號當天沒有分數" +
-			"(ETF、特別股、上市未滿 240 個交易日)的訊號不列入;大盤基準不受影響",
+		Type:        "integer",
+		Minimum:     ptr(1.0),
+		Maximum:     ptr(99.0),
+		Description: description + ";99 最強,只算普通股;設定後沒有分數者(ETF、特別股、上市未滿 240 日)不列入",
 	}
 }
 

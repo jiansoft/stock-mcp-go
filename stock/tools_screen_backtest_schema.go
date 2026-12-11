@@ -52,7 +52,7 @@ func screenBacktestSchema() *jsonschema.Schema {
 				Type:        "string",
 				Enum:        []any{"rs_score", "trade_value", "foreign_streak", "trust_streak", "revenue_yoy", "operating_margin", "pe_ratio", "pb_ratio", "magic_formula", "peg", "low_volatility", "bias240", "pb_percentile", "rd_ratio", "pe_pb_product"},
 				Default:     []byte(`"rs_score"`),
-				Description: "排序方式(同值再比 RS,沒有資料的排最後):rs_score 相對強度;trade_value 近 20 日均成交金額;foreign_streak／trust_streak 外資／投信連買天數;revenue_yoy 月營收年增率;operating_margin 營業利益率;rd_ratio 研發費用率;以上由高到低。pe_ratio／pb_ratio 本益比／淨值比;peg;low_volatility 年化波動度;bias240 年線乖離率;pb_percentile 淨值比近 5 年百分位;pe_pb_product 本益比×淨值比(葛拉漢);magic_formula 神奇公式(盈餘殖利率＋資本報酬率名次);以上由低到高",
+				Description: "排序(同值比 RS,缺資料排最後)。由高到低:rs_score、trade_value 20 日均成交金額、foreign_streak/trust_streak 連買天數、revenue_yoy、operating_margin、rd_ratio;由低到高:pe_ratio、pb_ratio、peg、low_volatility 年化波動、bias240 年線乖離、pb_percentile 淨值比 5 年百分位、pe_pb_product 本益比×淨值比、magic_formula 神奇公式名次",
 			},
 			"etf_weight": {
 				Type:        "integer",

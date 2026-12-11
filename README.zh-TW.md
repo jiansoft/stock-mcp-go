@@ -10,7 +10,7 @@
 ## 功能特色
 
 - Stateless MCP Streamable HTTP endpoint，所有工具皆標示為唯讀
-- 由 `stock_rust` Data API 提供 74 個工具（除 `set_portfolio_targets` 與 `restore_portfolio_target_revision` 外皆唯讀）
+- 由 `stock_rust` Data API 提供 79 個工具（除 `set_portfolio_targets` 與 `restore_portfolio_target_revision` 外皆唯讀）
 - 回傳繁體中文摘要與可供程式處理的 structured content
 - 支援多組 MCP API Key 的建立、編輯、啟用、停用、輪替與撤銷
 - 使用 HMAC-SHA-256 與 server-side pepper 驗證 API Key，不保存明文 Key
@@ -97,6 +97,11 @@ stock-mcp-go
 | `get_market_forward_returns` | API | 大盤等權未來報酬：近 1～20 年（預設 3 年）每個基準日買進同市場（全部、上市或上櫃）全部股票，5／20／60／120／240 個交易日後的平均還原報酬與上漲比例，整段、依年度與依基準日月份（季節性，附各月涵蓋的年度數）；與 `get_signal_performance` 的大盤基準同一份資料，不等於加權指數 |
 | `get_chip_data` | API | 查詢個股籌碼：每日三大法人、融資融券、主力淨進出、連續買賣超、千張大戶與 400 張以上、董監設質與最新日買賣超分點（主力資料僅涵蓋持股） |
 | `get_holder_levels` | API | 查詢個股單週集保股權分散全部持股分級：1～15 級（1～999 股到 1,000,001 股以上）、差異數調整與合計的人數、股數與比例；可指定日期（取該日以前最近一週），預設最新一週；分級資料自 2026-10-22 起逐週累積 |
+| `get_public_offerings` | API | 查詢新股公開申購（抽籤）：申購中、即將申購與抽籤日在最近 `recent_days` 天內（0～90，預設 14）的承銷價、參考價、價差與中籤一件預估獲利、申購／抽籤／撥券日、主辦券商與中籤率 |
+| `get_portfolio_correlation` | API | 個人持股最近 `days` 個交易日（40～500，預設 120）日報酬的相關係數：組合與個股加權年化波動、分散比率、平均相關係數、各檔權重、波動與風險貢獻、相關最高與最低的組合；可帶 `member_id` |
+| `get_market_seasonality` | API | 加權指數（月底收盤，不含息）或個股（`symbol`，日漲跌幅逐月複利，含除權息）最近 `years` 個完整年度（1～30，預設 10）的月份季節性：各月平均、中位數、上漲機率與最好、最差年份；不含本月 |
+| `get_institutional_cost` | API | 外資、投信、自營商與三大法人合計近 20／60／120／240 個交易日的淨買賣超，及淨買超日、淨賣超日依張數加權的成交均價與最新收盤相對買超均價（以當日成交均價近似，未還原除權息） |
+| `compare_stocks` | API | 並排比較 2～5 檔股票：最新收盤與漲跌、近四季 EPS 本益比、股價淨值比、ROE、估值區間與百分位、近 1／3／5／10 年含息年化報酬 |
 | `get_cagr_ranking` | API | 查詢 M3～Y10 年化報酬率排行（可選只看股價、含股利或股利再投入），可依市場與產業篩選 |
 | `get_stock_cagr` | API | 查詢個股各期間的年化報酬率與總報酬 |
 | `get_portfolio_summary` | API | 個人持股總覽：市值、成本、未實現損益、已收股利、產業權重、市值加權殖利率／F 分數、組合本益比／股價淨值比（市值加權調和平均，排除虧損股）；每檔附官方本益比／股價淨值比、最新月營收年增率與連續年減月數、最新季三率與年增減方向（金融業除外）、近四季自由現金流，以及基本面警訊（營收連三月以上年減、三率皆降、營業虧損、近四季自由現金流為負），摘要列出有警訊持股；`member_id=0` 查所有成員 |
