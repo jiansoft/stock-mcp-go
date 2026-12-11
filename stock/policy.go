@@ -41,6 +41,7 @@ var toolPolicies = map[string]ToolPolicy{
 	"get_portfolio_summary":             personal(PermPortfolioView),
 	"get_holding_chip":                  personal(PermPortfolioView),
 	"get_portfolio_correlation":         personal(PermPortfolioView),
+	"get_portfolio_contribution":        personal(PermPortfolioView),
 	"get_holding_dividend_fill":         personal(PermPortfolioView),
 	"get_portfolio_etf_exposure":        personal(PermPortfolioView),
 	"get_portfolio_rebalance":           personal(PermPortfolioView),

@@ -34,6 +34,9 @@ type IndexPoint struct {
 	Transaction *float64 `json:"transaction"`
 	// TradingVolume 成交股數。
 	TradingVolume *float64 `json:"trading_volume"`
+	// TotalReturnIndex 同一天的發行量加權股價報酬指數(現金股利再投入,2003 起);
+	// 沒有資料或舊版 API 為 nil。
+	TotalReturnIndex *float64 `json:"total_return_index"`
 }
 
 // MarketIndexHistory 是 market/index-history endpoint 的完整回應 envelope。

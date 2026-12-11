@@ -135,7 +135,7 @@ func TestCrossHouseholdPersonalToolCatalogOverHTTP(t *testing.T) {
 			}
 		})
 	}
-	if total != 79 || personal != 16 {
+	if total != 80 || personal != 17 {
 		t.Fatalf("應驗收完整工具目錄，得到 %d 個工具，其中 %d 個屬個人資料", total, personal)
 	}
 }

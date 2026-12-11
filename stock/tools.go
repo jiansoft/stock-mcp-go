@@ -84,6 +84,7 @@ func AddTools(server *mcp.Server, q Querier, logf func(format string, args ...an
 	ts := &toolset{q: q, logf: logf}
 	addDeepDiveTool(server, q, logf)
 	addRound51Tools(server, q, logf)
+	addRound52Tools(server, q, logf)
 	addEtfTrackingTool(server, q, logf)
 
 	// registerTool(policy.go)包裝 mcp.AddTool:先依工具政策檢查呼叫端權限(會員系統計畫 6.3)。
