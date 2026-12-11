@@ -84,206 +84,185 @@ type BacktestFundamentals struct {
 }
 
 // backtestFundamentalSchemas 回傳基本面門檻參數的 schema,加進回測類工具的輸入。
+//
+// 六個回測類工具各帶一份,說明只寫選股者要知道的;共同規則(只用換股日已公布的資料、只篩新買進)寫在
+// [screenBacktestSchema] 的整體說明,範圍由 minimum/maximum 表達,不在文字裡重複。
 func backtestFundamentalSchemas() map[string]*jsonschema.Schema {
-	revenueRule := "月營收法定次月 10 日前公布,換股日只用已公布的月份(次月 11 日起),最近一筆距換股日超過 3 個月視為沒有資料;只用於新買進,續抱不看基本面"
-	reportRule := "季報以法定期限隔天起才用(Q1 5/16、Q2 8/15、Q3 11/15、Q4 隔年 4/1),距換股日超過 3 季不用;財報從 2018 年起,為目前留存的數字;只用於新買進"
-	statementRule := "用 Yahoo 單季財報(2015 年起),公布日規則同 min_eps(法定期限隔天起才用、距換股日超過 3 季不用);沒有資料的股票不通過;只用於新買進"
 	return map[string]*jsonschema.Schema{
 		"min_revenue_yoy_percent": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近一個月營收年增率至少這麼高(%,選填,-100 至 10000)。" + revenueRule,
+			Description: "最近一個月營收年增率下限(%)",
 		},
 		"min_revenue_yoy_streak": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(12.0),
-			Description: "換股當天已公布的月營收從最近一個月往回連續年增(>0、月份相連)至少這麼多個月(選填,1 至 12)。" + revenueRule,
+			Description: "月營收連續年增月數下限",
 		},
 		"min_revenue_yoy_3m_percent": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近 3 個月(須相連)合計營收年增率至少這麼高(%,選填,-100 至 10000)。" + revenueRule,
+			Description: "最近 3 個月合計營收年增率下限(%)",
 		},
 		"min_eps": {
 			Type: "number", Minimum: ptr(-10000.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近一季每股盈餘至少這麼高(元,選填,-10000 至 10000)。" + reportRule,
+			Description: "最近一季 EPS 下限(元);季報在法定期限隔天起才採用(5/16、8/15、11/15、隔年 4/1),落後超過 3 季不用,2018 年起",
 		},
 		"min_roe_percent": {
 			Type: "number", Minimum: ptr(-10000.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近一季股東權益報酬率至少這麼高(%,選填,-10000 至 10000)。" + reportRule,
+			Description: "最近一季 ROE 下限(%),採用時點同 min_eps",
 		},
 		"min_gross_margin_percent": {
 			Type: "number", Minimum: ptr(-10000.0), Maximum: ptr(100.0),
-			Description: "換股當天已公布的最近一季單季毛利率至少這麼高(%,選填,-10000 至 100)。" + statementRule,
+			Description: "最近一季單季毛利率下限(%)",
 		},
 		"min_operating_margin_percent": {
 			Type: "number", Minimum: ptr(-10000.0), Maximum: ptr(100.0),
-			Description: "換股當天已公布的最近一季單季營業利益率至少這麼高(%,選填,-10000 至 100)。" + statementRule,
+			Description: "最近一季單季營業利益率下限(%)",
 		},
 		"margins_yoy_up": {
 			Type:        "boolean",
-			Description: "true 時只選三率三升:換股當天已公布的最近一季毛利率、營業利益率、稅後淨利率都高於去年同一季(去年同季沒有資料的不通過)。" + statementRule,
+			Description: "三率三升:最近一季毛利率、營業利益率、稅後淨利率都高於去年同季",
 		},
 		"max_debt_ratio_percent": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(1000.0),
-			Description: "換股當天已公布的最近一季季末負債比不超過這個值(%,選填,0 至 1000)。" + statementRule,
+			Description: "最近一季負債比上限(%)",
 		},
 		"trend_template": {
-			Type: "boolean",
-			Description: "true 時只選換股當天收盤後符合 Minervini 趨勢模板的股票:MA20 > MA60 > MA120 > MA240、收盤站上 MA240、不低於 52 週最高價的 75% 且比 52 週最低價高 30% 以上;" +
-				"年線或 52 週最低價為 0(上市未滿一年或資料不足)的不通過。只用於新買進,可搭配 min_rs_score 找相對強勢股",
+			Type:        "boolean",
+			Description: "Minervini 趨勢模板:MA20>MA60>MA120>MA240、收盤站上 MA240、距 52 週高點 25% 內且比 52 週低點高 30% 以上",
 		},
 		"revenue_record": {
 			Type:        "boolean",
-			Description: "true 時只選換股當天已公布的最新月營收創歷史新高(高於之前所有月份,之前至少 12 個月)的股票。" + revenueRule,
+			Description: "最新月營收創歷史新高(之前至少 12 個月)",
 		},
 		"min_monthly_revenue": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(1e12),
-			Description: "換股當天已公布的最近一個月營收至少這麼多(新台幣千元,選填,0 至 1000000000000;例如 100000 為 1 億元)。" +
-				"用來排除營收規模太小、年增率或營業利益率因低基期失真的股票(依 rank_by=revenue_yoy、operating_margin 排序時特別有用)。" + revenueRule,
+			Description: "最近一個月營收下限(千元,100000 為 1 億元),排除低基期失真的小公司",
 		},
 		"positive_free_cash_flow": {
-			Type: "boolean",
-			Description: "true 時只選換股當天已公布的近四季自由現金流合計為正的股票:最近一季" + statementRule +
-				";連同之前 3 季須四季都有資料",
+			Type:        "boolean",
+			Description: "近四季自由現金流合計為正",
 		},
 		"max_pe": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(10000.0),
-			Description: "換股當天的官方本益比(證交所/櫃買中心日資料)不超過這個值(倍,選填,0 至 10000)。" +
-				"本益比為 0(近四季虧損或沒有資料)的股票不通過;收盤後公布,與以收盤價買進同一時點;只用於新買進",
+			Description: "官方本益比上限(倍);虧損或沒有資料的不通過",
 		},
 		"max_pb": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(1000.0),
-			Description: "換股當天的官方股價淨值比不超過這個值(倍,選填,0 至 1000);為 0(沒有資料)的股票不通過,其餘同 max_pe",
+			Description: "官方股價淨值比上限(倍)",
 		},
 		"min_major_change": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(100.0),
-			Description: "集保千張大戶持股比例的變化下限(百分點,選填,-100 至 100;例如 1 代表近 major_change_weeks 週增加至少 1 個百分點):" +
-				"取換股日之前已公布的最近一週(集保週五資料週六才公布,換股當天看不到),減去它往前第 major_change_weeks 週;任一週沒有該股資料的不通過。" +
-				"大戶資料 2023-07-14 起,from 必須晚於 2023-07-14 加 major_change_weeks 週;只用於新買進,續抱不看",
+			Description: "千張大戶持股比例近 major_change_weeks 週變化下限(百分點);資料 2023-07-14 起,from 要晚於該日加回看週數",
 		},
 		"major_change_weeks": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(12.0),
-			Description: "min_major_change 與 min_holder_400_change 的回看週數(集保資料週,選填,1 至 12,預設 4);兩者都沒設時不影響結果",
+			Description: "min_major_change 與 min_holder_400_change 的回看週數(預設 4)",
 		},
 		"min_holder_400_change": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(100.0),
-			Description: "集保 400 張以上大戶持股比例的變化下限(百分點,選填,-100 至 100;籌碼集中):規則同 min_major_change," +
-				"取換股日之前已公布的最近一週減去往前第 major_change_weeks 週;大戶資料 2023-07-14 起,from 必須晚於 2023-07-14 加回看週數。只用於新買進",
+			Description: "400 張以上大戶持股比例變化下限(百分點),規則同 min_major_change",
 		},
 		"max_margin_change_percent": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(1000.0),
-			Description: "融資餘額變化率上限(%,選填,-100 至 1000;籌碼集中,例如 -5 代表近一個月融資至少減少 5%):融資餘額最近一筆對同一檔往前第 20 筆," +
-				"融資收盤後才公布,換股日只用前一個交易日以前的資料;基期融資為 0(不能融資或沒有資料)的不通過。只用於新買進",
+			Description: "融資餘額近 20 個交易日變化率上限(%),例如 -5 代表至少減少 5%",
 		},
 		"max_peg": {
 			Type: "number", Minimum: ptr(0.01), Maximum: ptr(10.0),
-			Description: "PEG 上限(0.01 至 10,選填;GARP):本益比 ÷ 近四季 EPS 成長率(%,近四季 Yahoo 單季 EPS 合計對前四季合計,須 8 季相連、前四季合計 > 0);虧損或成長率不在 0～100%(超過 100% 多為低基期轉盈,PEG 失真)的不通過,例如 1 代表本益比不高於成長率。換股日只用已過法定期限的那一季,只用於新買進",
+			Description: "PEG 上限:本益比 ÷ 近四季 EPS 成長率;虧損、衰退或成長逾 100% 的不通過",
 		},
 		"max_volatility_percent": {
 			Type: "number", Minimum: ptr(1.0), Maximum: ptr(200.0),
-			Description: "年化波動度上限(%,1 至 200,選填;低波動):近 240 筆日線漲跌幅的樣本標準差 × √240,樣本不足 200 筆的不通過(0050 約 20～30%)。用換股當天收盤後的指標,只用於新買進",
+			Description: "近 240 日年化波動度上限(%;0050 約 20～30)",
 		},
 		"max_beta": {
 			Type: "number", Minimum: ptr(-5.0), Maximum: ptr(5.0),
-			Description: "beta 上限(-5 至 5,選填;低波動):近 240 筆日線對加權指數日報酬的迴歸斜率;台股大盤由台積電主導,非電子股的 beta 常接近 0。用換股當天收盤後的指標,只用於新買進",
+			Description: "近 240 日對加權指數的 beta 上限",
 		},
 		"max_bias240": {
 			Type: "number", Minimum: ptr(-90.0), Maximum: ptr(100.0),
-			Description: "年線乖離率上限(%,-90 至 100,選填;均值回歸):收盤 ÷ 240 日均線 − 1,例如 -15 只選跌破年線 15% 以上的股票;年線用未還原收盤計算(除權息後乖離偏低),上市未滿一年的不通過;建議搭配 min_f_score 或 min_roe_percent 避開體質變差的。用換股當天收盤,只用於新買進",
+			Description: "年線乖離率上限(%),例如 -15 只選跌破年線 15% 以上的(均值回歸);建議搭配 min_f_score",
 		},
 		"min_market_cap": {
 			Type: "number", Minimum: ptr(1.0), Maximum: ptr(1000000.0),
-			Description: "市值下限(億元,1 至 1000000,選填;安心存股):收盤 × 股數,例如 100 只選市值 100 億元以上的股票;股數用換股日已公布最近一季的 Yahoo 股本推算,沒有該季資料時改用目前發行股數。用換股當天收盤,只用於新買進",
+			Description: "市值下限(億元)",
 		},
 		"min_profit_years": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(30.0),
-			Description: "連續獲利年數下限(1 至 30,選填;安心存股):已公布(隔年 4/1 起)的年度 EPS 從最新年度往回連續大於 0(年度相連)的年數;最新年度須是換股日看得到的那一年。年度 EPS 2015 年起才完整,2019 年的換股日最多只數得到 3～4 年;只用於新買進",
+			Description: "年度 EPS 連續為正的年數下限;2015 年起才完整,早期換股日數得到的年數較少",
 		},
 		"max_pe_pb_product": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(1000.0),
-			Description: "本益比 × 股價淨值比上限(0 至 1000,選填;葛拉漢):換股當天官方本益比乘上股價淨值比,葛拉漢的標準是 22.5(例如本益比 15 × 淨值比 1.5);虧損或沒有資料的不通過;建議搭配 min_current_ratio 與 min_profit_years。只用於新買進",
+			Description: "本益比 × 淨值比上限(葛拉漢標準 22.5)",
 		},
 		"min_current_ratio": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "流動比率下限(倍,0 至 100,選填;葛拉漢):換股日已公布最新一季(3 季內)的流動資產 ÷ 流動負債,葛拉漢的標準是 2;公布時點同三率(Q1～Q3 季後 45 天、Q4 隔年 4/1);金融業沒有流動資產／負債分類,設了就不通過。只用於新買進",
+			Description: "最近一季流動比率下限(倍,葛拉漢標準 2);金融業一律不通過",
 		},
 		"min_roe_years": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(10.0),
-			Description: "年度 ROE 連續達標年數下限(1 至 10,選填;巴菲特長期高 ROE,須搭配 min_annual_roe_percent):換股當天已公布(隔年 4/1 起)的年度 ROE 從最新年度往回連續不低於門檻(年度相連)的年數,例如 5 年皆 ≥ 15%;年度 ROE 2015 年起才完整,2019 年的換股日最多只數得到 3～4 年。只用於新買進",
+			Description: "年度 ROE 連續達 min_annual_roe_percent 的年數下限(巴菲特);2015 年起才完整",
 		},
 		"min_annual_roe_percent": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "年度 ROE 門檻(%,0 至 100,選填;巴菲特長期高 ROE):搭配 min_roe_years;只設門檻時看換股日已公布的最新一個年度。建議搭配 max_debt_ratio_percent 與 positive_free_cash_flow。只用於新買進",
+			Description: "年度 ROE 門檻(%),搭配 min_roe_years;單獨使用只看最新年度",
 		},
 		"max_psr": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "PSR 上限(倍,0 至 100,選填;肯尼斯費雪):換股當天市值(收盤 × 股數,同 min_market_cap)÷ 換股日已公布的近 12 個月營收合計(月份須相連,公布規則同 min_revenue_yoy_percent),費雪常用 1～3;虧損股也可能 PSR 很低,建議搭配 min_avg_net_margin_3y。只用於新買進",
+			Description: "PSR 上限(倍):市值 ÷ 近 12 個月營收(費雪常用 1～3)",
 		},
 		"min_avg_net_margin_3y": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(100.0),
-			Description: "近 3 年平均稅後淨利率下限(%,-100 至 100,選填;肯尼斯費雪):換股當天已公布(隔年 4/1 起)最近 3 個年度損益表的稅後淨利 ÷ 營收平均,年度須相連、最新年度落後換股年 1～2 年;年度損益表 2015 年起才有。只用於新買進",
+			Description: "近 3 個年度平均稅後淨利率下限(%)",
 		},
 		"min_rd_ratio_percent": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "研發費用率下限(%,0 至 100,選填;研發成長股):換股日已公布最近一季往回四季(季別須相連、最新一季在 3 季內)的研發費用合計 ÷ 營收合計,例如 5 只選研發投入至少營收 5% 的股票;公布時點同三率(Q1～Q3 季後 45 天、Q4 隔年 4/1),資料不足的不通過;建議搭配 EPS 或營收成長條件。只用於新買進",
+			Description: "近四季研發費用 ÷ 營收下限(%)",
 		},
 		"max_pb_percentile": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "股價淨值比歷史分位上限(0 至 100,選填;便宜價):換股當天股價淨值比在自身近 5 年每日股價淨值比中的百分位(0 為 5 年最低、100 為最高),例如 20 只選位在自己 5 年河流圖低檔的股票;近 5 年樣本不足 480 筆(約 2 年)的不通過;配股除權後到下次財報前,每股淨值已按配股率調整。用換股當天收盤後的資料,只用於新買進",
+			Description: "淨值比在自身近 5 年的百分位上限(0 最便宜)",
 		},
 		"min_eps_yoy_percent": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近一季單季 EPS 對去年同季的成長率至少這麼高(%,選填,-100 至 10000;CANSLIM 的 C)。" +
-				"去年同季 EPS ≤ 0 的不通過。" + reportRule,
+			Description: "最近一季 EPS 對去年同季成長率下限(%,CANSLIM 的 C);去年同季 ≤ 0 的不通過",
 		},
 		"min_annual_eps_growth_percent": {
 			Type: "number", Minimum: ptr(-100.0), Maximum: ptr(10000.0),
-			Description: "換股當天已公布的最近 4 個年度 EPS 算出 3 個年增率,最低的一年至少這麼高(%,選填,-100 至 10000;CANSLIM 的 A)。" +
-				"年度 EPS 隔年 4/1 起才用;年度不連續、任一基期 ≤ 0 或最新年度落後換股年超過 2 年的不通過;只用於新買進",
+			Description: "近 3 年每年 EPS 年增率的最低值下限(%,CANSLIM 的 A)",
 		},
 		"new_high_days": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(365.0),
-			Description: "只選換股日(含)往前 N 個日曆天內(選填,1 至 365)創過 52 週新高的股票(CANSLIM 的 N;訊號 2019 年起);只用於新買進",
+			Description: "近 N 個日曆天內創過 52 週新高(CANSLIM 的 N;2019 年起)",
 		},
 		"min_f_score": {
 			Type: "integer", Minimum: ptr(0.0), Maximum: ptr(9.0),
-			Description: "換股當天已公布的最近一個年度 Piotroski F 分數至少這麼高(選填,0 至 9;7 以上常見於價值選股)。" +
-				"每個年度與前一年度比較,年報隔年 4/1 起才用,評分年度落後換股年超過 2 年或沒有年報的不通過;" +
-				"可搭配 max_pb 做低淨值比的價值股;只用於新買進",
+			Description: "最近年度 Piotroski F 分數下限(7 以上常見於價值選股)",
 		},
 		"min_revenue_acceleration_months": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(11.0),
-			Description: "營收加速:換股當天已公布的月營收從最新一個月往回,年增率逐月高於前一個月(月份相連)至少這麼多個月(選填,1 至 11;" +
-				"例如 2 代表最近 3 個月的年增率一個比一個高)。可搭配 min_revenue_yoy_percent 排除年增率仍為負的股票。" + revenueRule,
+			Description: "營收加速:月營收年增率逐月提高的月數下限",
 		},
 		"min_dividend_yield_percent": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "換股當天的現金殖利率至少這麼高(%,選填,0 至 100;存股常用 5):最近一次除息往回 350 天的現金股利合計 ÷ 換股日收盤," +
-				"季配、月配會算到一年份;除息後到換股日之間有配股除權時,每股現金股利依股數倍數(1 + 股票股利 ÷ 10)攤薄;" +
-				"最近一次除息早於換股日 400 天以上(已停止配息)或換股日沒有收盤的不通過。" + dividendRule,
+			Description: "現金殖利率下限(%):近一年現金股利 ÷ 收盤;已停止配息的不通過",
 		},
 		"min_fill_rate_percent": {
 			Type: "number", Minimum: ptr(0.0), Maximum: ptr(100.0),
-			Description: "近 5 年填息率至少這麼高(%,選填,0 至 100):除息日在換股日前 5 年內、且換股日前已觀察滿 120 個交易日的現金除息中," +
-				"120 個交易日內收盤回到填息價的比例;沒有觀察期已滿的除息不通過。" + dividendRule,
+			Description: "近 5 年填息率下限(%):除息後 120 個交易日內填息的比例",
 		},
 		"max_avg_fill_days": {
 			Type: "number", Minimum: ptr(1.0), Maximum: ptr(120.0),
-			Description: "近 5 年已填息者的平均填息天數不超過這個值(交易日,選填,1 至 120);事件規則同 min_fill_rate_percent,都沒有填息的不通過。" + dividendRule,
+			Description: "近 5 年已填息者平均填息天數上限(交易日)",
 		},
 		"min_dividend_years": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(30.0),
-			Description: "連續配發現金股利至少這麼多年(選填,1 至 30):以除息日年度計,從換股日以前最近一次除息的年度往回數;" +
-				"最近一次除息的年度早於換股年前一年的不通過。" + dividendRule,
+			Description: "連續配發現金股利年數下限",
 		},
 		"min_dividend_growth_years": {
 			Type: "integer", Minimum: ptr(1.0), Maximum: ptr(30.0),
-			Description: "股利成長(股利貴族,選填,1 至 30):以除息日年度加總現金股利,只看換股年以前的完整年度;從換股年前一年往回," +
-				"每年現金股利都不低於前一年(年度相連)至少這麼多年。例如 5 代表連續 6 年配息且 5 次都沒減少;換股年前一年沒配息的不通過。" + dividendRule,
+			Description: "現金股利連續不減少的年數下限(股利貴族)",
 		},
 	}
 }
-
-// dividendRule 是存股條件的共同說明。
-const dividendRule = "除息資料來自每日重算的填息事件(日線 2012 年起),只用換股當天已發生的除息;只用於新買進"
 
 // validate 檢查基本面門檻的範圍(與 Data API 相同)。
 func (f BacktestFundamentals) validate() error {

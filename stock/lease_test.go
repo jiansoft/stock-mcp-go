@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,5 +148,76 @@ func TestBacktestToolErrorForLease(t *testing.T) {
 	}
 	if (&LeaseError{Reason: "no_member"}).Message() == (&LeaseError{Reason: "forbidden"}).Message() {
 		t.Error("不同原因應有不同訊息")
+	}
+}
+
+// sequenceLeaseIssuer 依序回傳錯誤,用完後回租約,並計數請領次數。
+type sequenceLeaseIssuer struct {
+	errs  []error
+	calls int
+}
+
+func (f *sequenceLeaseIssuer) IssueLease(context.Context, int64, string) (Lease, error) {
+	f.calls++
+	if f.calls <= len(f.errs) {
+		return Lease{}, f.errs[f.calls-1]
+	}
+	return Lease{ID: fmt.Sprintf("lease-%d", f.calls), Secret: "secret"}, nil
+}
+
+// TestBacktestRetriesWhenBusy：租約並行已滿與 Rust 429 會自動重試；429 沿用同一張租約；次數用完回忙碌,不重試其他錯誤。
+func TestBacktestRetriesWhenBusy(t *testing.T) {
+	var leases []string
+	var statuses []int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leases = append(leases, r.Header.Get(headerLeaseID))
+		status := statuses[0]
+		statuses = statuses[1:]
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	ctx := context.WithValue(t.Context(), principalContextKey{}, apikey.Principal{MemberID: 2})
+	run := func(issuer LeaseIssuer, replies ...int) error {
+		leases, statuses = nil, replies
+		client := NewAPIClient(server.URL, "k", 5*time.Second).WithLeases(issuer)
+		client.busyWaits = []time.Duration{time.Millisecond, time.Millisecond}
+		var out map[string]any
+		return client.getBacktest(ctx, "/api/v1/stocks/screen/backtest", &out)
+	}
+
+	busy := &LeaseError{Reason: "concurrent", RetryAfter: 30 * time.Second}
+	issuer := &sequenceLeaseIssuer{errs: []error{busy}}
+	if err := run(issuer, http.StatusTooManyRequests, http.StatusOK); err != nil {
+		t.Fatalf("重試後應成功：%v", err)
+	}
+	if issuer.calls != 2 || !slices.Equal(leases, []string{"lease-2", "lease-2"}) {
+		t.Fatalf("429 應沿用同一張租約：請領 %d 次、%v", issuer.calls, leases)
+	}
+
+	var status *apiStatusError
+	if err := run(&sequenceLeaseIssuer{}, 429, 429, 429); !errors.As(err, &status) || status.status != 429 || len(leases) != 3 {
+		t.Fatalf("重試用完應回 429：%v %v", err, leases)
+	}
+	daily := &sequenceLeaseIssuer{errs: []error{&LeaseError{Reason: "daily"}}}
+	if err := run(daily); !errors.As(err, new(*LeaseError)) || daily.calls != 1 {
+		t.Fatalf("當日次數用完不重試：%v %d", err, daily.calls)
+	}
+	if err := run(&sequenceLeaseIssuer{}, http.StatusInternalServerError); err == nil || len(leases) != 1 {
+		t.Fatalf("伺服器錯誤不重試：%v %v", err, leases)
+	}
+}
+
+// TestRetryWhenBusyStopsOnCancel：等待期間呼叫端取消就不再重試。
+func TestRetryWhenBusyStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	calls := 0
+	err := retryWhenBusy(ctx, []time.Duration{time.Hour}, func() error {
+		calls++
+		return &LeaseError{Reason: "concurrent"}
+	})
+	if calls != 1 || !errors.As(err, new(*LeaseError)) {
+		t.Fatalf("取消後應回原錯誤且只試一次：%v %d", err, calls)
 	}
 }

@@ -41,8 +41,8 @@ func TestCompareToolValidatesAndEncodesScenarios(t *testing.T) {
 	in := ScreenBacktestCompareInput{
 		ScreenBacktestInput: ScreenBacktestInput{HoldDays: 20, StopLoss: 10},
 		Scenarios: []BacktestScenarioInput{
-			{Label: " 收盤 ", SlippageBps: ptr(0)},
-			{Label: "低費率", FeeDiscount: ptr(0.28), EtfWeight: ptr(50), MaxWeight: ptr(10), KeepRank: ptr(30), RebalanceOffset: ptr(3)},
+			{"label": " 收盤 ", "slippage_bps": 0.0},
+			{"label": "低費率", "fee_discount": 0.28, "etf_weight": 50.0, "max_weight": 10.0, "keep_rank": 30.0, "rebalance_offset": 3.0},
 		},
 	}
 	result, output, err := ts.screenBacktestCompare(t.Context(), nil, in)
@@ -62,24 +62,52 @@ func TestCompareToolValidatesAndEncodesScenarios(t *testing.T) {
 		t.Fatalf("摘要錯誤:%s", text)
 	}
 	for _, bad := range []ScreenBacktestCompareInput{
-		{Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}}},
 		{Scenarios: make([]BacktestScenarioInput, 5)},
-		{Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {Label: "沒改東西"}}},
-		{Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {SlippageBps: ptr(201)}}},
-		{Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {ExecutionPrice: "vwap"}}},
-		{Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {SlippageBps: ptr(2), Label: strings.Repeat("長", 41)}}},
-		{ScreenBacktestInput: ScreenBacktestInput{HoldDays: 7}, Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {SlippageBps: ptr(2)}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"preset": "最佳組合"}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"no_such_param": 1.0}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"hold_days": "20"}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"industry": " "}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"label": 3.0}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"max_pe": []any{1.0}}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"slippage_bps": 201.0}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"execution_price": "vwap"}}},
+		{Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"slippage_bps": 2.0, "label": strings.Repeat("長", 41)}}},
+		{ScreenBacktestInput: ScreenBacktestInput{HoldDays: 7}, Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"slippage_bps": 2.0}}},
 	} {
 		if _, _, err := ts.screenBacktestCompare(t.Context(), nil, bad); err == nil {
 			t.Errorf("%#v 應回錯誤", bad)
 		}
 	}
-	if _, _, err := ts.screenBacktestCompare(t.Context(), nil, ScreenBacktestCompareInput{ScreenBacktestInput: ScreenBacktestInput{StopLoss: 10}, Scenarios: []BacktestScenarioInput{{SlippageBps: ptr(1)}, {ExecutionPrice: "next_open"}}}); err != nil {
+	if _, _, err := ts.screenBacktestCompare(t.Context(), nil, ScreenBacktestCompareInput{ScreenBacktestInput: ScreenBacktestInput{StopLoss: 10}, Scenarios: []BacktestScenarioInput{{"slippage_bps": 1.0}, {"execution_price": "next_open"}}}); err != nil {
 		t.Fatalf("次日開盤停損應能比較: %v", err)
 	}
 	ts.cq = &fakeCompareQuerier{err: errors.New("boom")}
 	if _, _, err := ts.screenBacktestCompare(t.Context(), nil, in); err == nil || err.Error() != errInternal {
 		t.Fatalf("內部錯誤不可外洩:%v", err)
+	}
+}
+
+// TestScenarioValuesOverrideAnyParameter 驗證情境可覆蓋任何參數、不影響共用條件,什麼都不改就是基準。
+func TestScenarioValuesOverrideAnyParameter(t *testing.T) {
+	base := ScreenBacktestInput{Preset: "最佳組合", MaxPE: ptr(20.0)}
+	values, err := scenarioValues(base, BacktestScenarioInput{"max_pe": 12.5, "trend_template": true, "industry": "半導體業", "limit": 20.0}, 0)
+	if err != nil {
+		t.Fatalf("合法情境不應失敗:%v", err)
+	}
+	if got := values.Encode(); got != "industry=%E5%8D%8A%E5%B0%8E%E9%AB%94%E6%A5%AD&limit=20&max_pe=12.5&trend_template=true" {
+		t.Fatalf("覆蓋參數錯誤:%s", got)
+	}
+	if *base.MaxPE != 20 {
+		t.Fatalf("共用條件不可被情境改到:%v", *base.MaxPE)
+	}
+	for _, baseline := range []BacktestScenarioInput{nil, {"label": " "}} {
+		if values, err := scenarioValues(base, baseline, 0); err != nil || values.Encode() != "label="+url.QueryEscape(baselineLabel) {
+			t.Fatalf("沒改參數應為基準:%v %v", values, err)
+		}
+	}
+	if _, err := scenarioValues(base, BacktestScenarioInput{"max_pe": -1.0}, 1); err == nil || !strings.Contains(err.Error(), "第 2 個情境") {
+		t.Fatalf("超出範圍應指出第幾個情境:%v", err)
 	}
 }
 
@@ -101,8 +129,16 @@ func TestCompareSchemaRequiresScenarios(t *testing.T) {
 	if *items.MinItems != 2 || *items.MaxItems != 4 {
 		t.Fatalf("情境數量限制錯誤")
 	}
-	if _, ok := items.Items.Properties["execution_price"]; !ok {
-		t.Fatal("情境缺 execution_price")
+	for _, name := range []string{"label", "execution_price", "max_pe", "hold_days", "trend_template"} {
+		property, ok := items.Items.Properties[name]
+		if !ok || property.Default != nil {
+			t.Errorf("情境應可覆蓋 %s,且不可有預設值(SDK 會填進沒給的參數)", name)
+		}
+	}
+	for _, name := range []string{"preset", "split", "scenarios"} {
+		if _, ok := items.Items.Properties[name]; ok {
+			t.Errorf("情境不可覆蓋 %s", name)
+		}
 	}
 }
 
