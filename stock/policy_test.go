@@ -69,8 +69,8 @@ func TestEveryToolDeclaresPolicy(t *testing.T) {
 			personal++
 		}
 	}
-	if personal != 15 {
-		t.Errorf("持股類 Personal 工具應為 15 個，實際 %d", personal)
+	if personal != 16 {
+		t.Errorf("持股類 Personal 工具應為 16 個，實際 %d", personal)
 	}
 }
 

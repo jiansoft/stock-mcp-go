@@ -40,6 +40,7 @@ var toolPolicies = map[string]ToolPolicy{
 	// 持股類（15 個 Personal）：11 個 portfolio.view、每日市值 money_history.view、已領股息 inventory.view、2 個寫入
 	"get_portfolio_summary":             personal(PermPortfolioView),
 	"get_holding_chip":                  personal(PermPortfolioView),
+	"get_portfolio_correlation":         personal(PermPortfolioView),
 	"get_holding_dividend_fill":         personal(PermPortfolioView),
 	"get_portfolio_etf_exposure":        personal(PermPortfolioView),
 	"get_portfolio_rebalance":           personal(PermPortfolioView),
@@ -80,6 +81,10 @@ var toolPolicies = map[string]ToolPolicy{
 	"get_financial_reports":                market(),
 	"get_financial_statement_history":      market(),
 	"get_holder_levels":                    market(),
+	"get_public_offerings":                 market(),
+	"get_market_seasonality":               market(),
+	"get_institutional_cost":               market(),
+	"compare_stocks":                       market(),
 	"get_industry_flow":                    market(),
 	"get_industry_performance":             market(),
 	"get_industry_strength":                market(),
