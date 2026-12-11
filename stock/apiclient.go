@@ -33,6 +33,8 @@ type APIClient struct {
 	// leases 請領重運算租約（4-04）；nil 時回測請求不帶租約（相容期）。
 	leases LeaseIssuer
 	client *http.Client
+	// busyWaits 是回測伺服器忙碌時每次重試前的等待,測試可清空。
+	busyWaits []time.Duration
 }
 
 // WithLeases 設定重運算租約的請領 client，回傳同一個 client 方便串接。
@@ -92,7 +94,7 @@ func scopedBody(ctx context.Context, path string, body []byte) ([]byte, error) {
 
 // NewAPIClient 建立 Data API client；baseURL 必須是可到達的內網服務根位址。
 func NewAPIClient(baseURL, apiKey string, timeout time.Duration) *APIClient {
-	return &APIClient{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, client: &http.Client{Timeout: timeout}}
+	return &APIClient{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, client: &http.Client{Timeout: timeout}, busyWaits: backtestBusyWaits}
 }
 
 // SearchStock 查詢符合關鍵字的股票清單。

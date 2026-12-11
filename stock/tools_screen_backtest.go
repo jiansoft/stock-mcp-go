@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -313,12 +314,20 @@ func (c *APIClient) ScreenBacktest(ctx context.Context, opt ScreenBacktestOption
 
 // getBacktest 呼叫回測類 endpoint:404 轉成 ErrMarketDataNotFound、422 轉成 ErrIndustryNotFound。
 func (c *APIClient) getBacktest(ctx context.Context, path string, body any) error {
-	// 重運算：先向 stock_go 請領租約（未取得不執行），以三個標頭帶給 stock_rust。
-	headers, err := c.leaseHeaders(ctx, path)
-	if err != nil {
+	// 重運算：先向 stock_go 請領租約（未取得不執行），以三個標頭帶給 stock_rust。伺服器忙碌時等一下再試；
+	// 被 429 擋下的租約還沒消耗，重試沿用同一張。
+	var headers http.Header
+	var found, leased bool
+	err := retryWhenBusy(ctx, c.busyWaits, func() (err error) {
+		if !leased {
+			if headers, err = c.leaseHeaders(ctx, path); err != nil {
+				return err
+			}
+			leased = true
+		}
+		found, err = c.getFoundWithHeaders(ctx, path, body, headers)
 		return err
-	}
-	found, err := c.getFoundWithHeaders(ctx, path, body, headers)
+	})
 	if err != nil {
 		var status *apiStatusError
 		if errors.As(err, &status) && status.status == http.StatusUnprocessableEntity {
@@ -330,6 +339,36 @@ func (c *APIClient) getBacktest(ctx context.Context, path string, body any) erro
 		return ErrMarketDataNotFound
 	}
 	return nil
+}
+
+// backtestBusyWaits 是伺服器忙碌時每次重試前的等待,合計約 26 秒。
+var backtestBusyWaits = []time.Duration{3 * time.Second, 5 * time.Second, 8 * time.Second, 10 * time.Second}
+
+// retryWhenBusy 執行 do;因伺服器忙碌失敗時依 waits 等待後重試,等待期間 ctx 結束就回最後一次的錯誤。
+func retryWhenBusy(ctx context.Context, waits []time.Duration, do func() error) error {
+	err := do()
+	for _, wait := range waits {
+		if !isBacktestBusy(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(wait):
+		}
+		err = do()
+	}
+	return err
+}
+
+// isBacktestBusy 判斷錯誤是不是「同時執行的回測已滿」:stock_go 的租約並行上限,或 stock_rust 的 429。
+func isBacktestBusy(err error) bool {
+	var leaseErr *LeaseError
+	if errors.As(err, &leaseErr) {
+		return leaseErr.Reason == "concurrent"
+	}
+	var status *apiStatusError
+	return errors.As(err, &status) && status.status == http.StatusTooManyRequests
 }
 
 // query 把回測條件轉成 Data API 的 query string;0 與空字串的條件不帶(沒有 preset 時 hold_days、limit、market
@@ -504,7 +543,7 @@ func backtestToolError(err error, tool string, opt ScreenBacktestOptions, logf f
 		}
 		return errors.New(leaseErr.Message())
 	case errors.As(err, &status) && status.status == http.StatusTooManyRequests:
-		return errors.New("回測伺服器目前忙碌（同時執行的回測已滿），請約 10 秒後再試。")
+		return errors.New("回測伺服器目前忙碌（同時執行的回測已滿，自動重試後仍排不到），請約 30 秒後再試。")
 	case errors.Is(err, ErrMarketDataNotFound) && opt.Preset != "":
 		return fmt.Errorf("找不到具名策略「%s」(可用 list_strategy_presets 查看名稱),或迄日之前查無相對強度資料", opt.Preset)
 	case errors.Is(err, ErrMarketDataNotFound):

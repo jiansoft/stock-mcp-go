@@ -41,7 +41,7 @@ func addBacktestTools(server *mcp.Server, q Querier, logf func(format string, ar
 		cts := &screenBacktestCompareToolset{cq: cq, logf: logf}
 		registerTool(server, &mcp.Tool{
 			Name:        "compare_screen_backtests",
-			Description: "並排比較 2～4 個回測情境（同一組條件只改成交價模型、滑價、手續費、0050 比例、單檔上限、緩衝或換股日偏移），看成交假設對績效的影響。",
+			Description: "並排比較 2～4 個回測情境：共用一組條件（可用具名策略），每個情境改任何幾個參數，另可放一個不改的基準。",
 			InputSchema: screenBacktestCompareSchema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 		}, cts.screenBacktestCompare)

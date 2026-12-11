@@ -3,6 +3,7 @@ package stock
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -437,5 +439,21 @@ func TestScreenBacktestToolIsRegisteredReadOnly(t *testing.T) {
 	schema := screenBacktestSchema()
 	if len(schema.Properties["hold_days"].Enum) != 5 || *schema.Properties["limit"].Maximum != 100 || *schema.Properties["min_trust_streak"].Maximum != 60 {
 		t.Error("hold_days 應有 5 個列舉、limit 上限 100、min_trust_streak 上限 60")
+	}
+}
+
+// TestBacktestSchemaStaysCompact 限制回測 schema 的大小:六個回測類工具各帶一份,說明太長會吃掉模型的上下文。
+func TestBacktestSchemaStaysCompact(t *testing.T) {
+	for name, schema := range map[string]*jsonschema.Schema{
+		"backtest": screenBacktestSchema(), "compare": screenBacktestCompareSchema(), "offsets": screenBacktestOffsetsSchema(),
+	} {
+		encoded, err := json.Marshal(schema)
+		if err != nil {
+			t.Fatalf("序列化 %s schema:%v", name, err)
+		}
+		t.Logf("%s:%d bytes", name, len(encoded))
+		if len(encoded) > 20000 {
+			t.Errorf("%s schema 有 %d bytes,請精簡參數說明", name, len(encoded))
+		}
 	}
 }
