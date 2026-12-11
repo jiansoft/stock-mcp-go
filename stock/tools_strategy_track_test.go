@@ -61,14 +61,14 @@ func TestAPIClientStrategyTrack(t *testing.T) {
 		w.Header().Set("content-type", "application/json")
 		_, _ = w.Write([]byte(`{"preset":"最佳組合","from":"2026-10-01","to":"2026-10-20","cumulative_return":4.1,"etf_cumulative_return":2.5,` +
 			`"excess_return":1.6,"periods":[{"date":"2026-10-01","end":"2026-10-20","ongoing":true,"hold_days":20,"etf_weight":50,"cash":10,` +
-			`"market_filtered":false,"holdings":[{"symbol":"2330","name":"台積電","weight":90,"return_percent":5}],"strategy_return":4.5,` +
+			`"market_filtered":false,"paper":true,"holdings":[{"symbol":"2330","name":"台積電","weight":90,"return_percent":5}],"strategy_return":4.5,` +
 			`"etf_return":2.5,"portfolio_return":3.5}]}`))
 	}))
 	defer server.Close()
 	client := NewAPIClient(server.URL, "secret", time.Second)
 
 	track, err := client.StrategyTrack(t.Context(), "最佳組合")
-	if err != nil || len(track.Periods) != 1 || *track.Periods[0].Holdings[0].ReturnPercent != 5 || *track.CumulativeReturn != 4.1 {
+	if err != nil || len(track.Periods) != 1 || *track.Periods[0].Holdings[0].ReturnPercent != 5 || *track.CumulativeReturn != 4.1 || !track.Periods[0].Paper {
 		t.Fatalf("StrategyTrack() = %#v, %v", track, err)
 	}
 	if !strings.Contains(gotPath, "%E6%9C%80") {
@@ -91,7 +91,7 @@ func TestStrategyTrackTool(t *testing.T) {
 	}
 	summary := result.Content[0].(*mcp.TextContent).Text
 	for _, want := range []string{
-		"具名策略「最佳組合」實盤追蹤(依換股通知當天記錄的持股,還原報酬、未扣交易成本):2026-10-01～2026-10-20 共 1 期,累積 4.1%,同期持有 0050 2.5%,超額 1.6 個百分點。",
+		"具名策略「最佳組合」實盤追蹤(依換股日當天記錄的持股,還原報酬、未扣交易成本):2026-10-01～2026-10-20 共 1 期,累積 4.1%,同期持有 0050 2.5%,超額 1.6 個百分點。",
 		"- 2026-10-01 → 2026-10-20(持有中):組合 4.1%(策略部位 5.7%、0050 2.5%,0050 核心 50%,策略部位現金 10%);持股 7 檔:",
 		"最好 B 10% 8%、2330 台積電 10% 5%、E 10% 2%;最差 D 10% -7%、A 10% -3%、C 10% 1%",
 		"免責聲明",
@@ -103,9 +103,19 @@ func TestStrategyTrackTool(t *testing.T) {
 	if out, ok := output.(StrategyTrackOutput); !ok || out.DataKind != "strategy_track" {
 		t.Fatalf("structured output 錯誤:%#v", output)
 	}
+	if strings.Contains(summary, "紙上追蹤") {
+		t.Errorf("要通知的策略不應標紙上追蹤:%s", summary)
+	}
+	f.envelope.Periods[0].Paper = true
 	all, _, err := newToolset(f).strategyTrack(t.Context(), nil, StrategyTrackInput{Preset: "最佳組合", Holdings: true})
-	if err != nil || !strings.Contains(all.Content[0].(*mcp.TextContent).Text, "F 10% 無") {
-		t.Fatalf("holdings=true 應列出全部持股:%v", err)
+	if err != nil {
+		t.Fatalf("strategyTrack 失敗:%v", err)
+	}
+	allText := all.Content[0].(*mcp.TextContent).Text
+	for _, want := range []string{"F 10% 無", "(持有中)(紙上追蹤):組合"} {
+		if !strings.Contains(allText, want) {
+			t.Errorf("摘要缺少 %q:%s", want, allText)
+		}
 	}
 
 	if _, _, err := newToolset(f).strategyTrack(t.Context(), nil, StrategyTrackInput{Preset: " "}); err == nil {

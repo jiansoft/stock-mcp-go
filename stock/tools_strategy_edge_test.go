@@ -25,7 +25,7 @@ func (q *fakeEdgeQuerier) StrategyEdge(context.Context) (*StrategyEdgeEnvelope, 
 
 // TestStrategyEdgeAPIAndTool 透過假 Data API 驗證 HTTP、結構化輸出與兩段摘要。
 func TestStrategyEdgeAPIAndTool(t *testing.T) {
-	payload := `{"strategies":[{"name":"最佳組合","checked":"2026-10-27","recent":{"from":"2024-10-27","to":"2026-10-27","offsets":20,"median_return":66.56,"etf_median_return":59.78,"beat_rate":0.75},"full":{"from":"2019-01-02","to":"2026-10-27","offsets":20,"median_return":31.77,"etf_median_return":30.34,"beat_rate":0.65},"verdict":"holds"}],"execution_price":"next_open","slippage_bps":20,"disclaimer":"僅供參考，不構成投資建議，亦不會自動下單"}`
+	payload := `{"strategies":[{"name":"最佳組合","checked":"2026-10-27","recent":{"from":"2024-10-27","to":"2026-10-27","offsets":20,"median_return":66.56,"etf_median_return":59.78,"beat_rate":0.75},"full":{"from":"2019-01-02","to":"2026-10-27","offsets":20,"median_return":31.77,"etf_median_return":30.34,"beat_rate":0.65},"verdict":"holds","alert":true}],"execution_price":"next_open","slippage_bps":20,"disclaimer":"僅供參考，不構成投資建議，亦不會自動下單"}`
 	for _, tc := range []struct {
 		name    string
 		status  int
@@ -75,8 +75,15 @@ func TestStrategyEdgeAPIAndTool(t *testing.T) {
 // TestStrategyEdgeUnknownAndErrors 保留 null 與 unknown，並掩蔽來源錯誤。
 func TestStrategyEdgeUnknownAndErrors(t *testing.T) {
 	e := &StrategyEdgeEnvelope{Strategies: []StrategyEdgeItem{{Name: "unknown", Verdict: "unknown"}}}
-	if s := strategyEdgeSummary(e); !strings.Contains(s, "unknown") || !strings.Contains(s, "勝 0050 偏移 無") {
-		t.Fatal(s)
+	s := strategyEdgeSummary(e)
+	for _, want := range []string{"unknown", "勝 0050 偏移 無", "unknown（紙上追蹤、不通知）"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q: %s", want, s)
+		}
+	}
+	e.Strategies[0].Alert = true
+	if s := strategyEdgeSummary(e); strings.Contains(s, "紙上追蹤") {
+		t.Errorf("要通知的策略不應標紙上追蹤: %s", s)
 	}
 	for _, q := range []*fakeEdgeQuerier{{err: errors.New("private")}, {}} {
 		ts := &strategyEdgeToolset{q: q, logf: func(string, ...any) {}}

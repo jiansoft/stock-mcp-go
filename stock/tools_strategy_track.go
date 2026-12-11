@@ -13,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// 具名策略的實盤追蹤:stock_rust 在每個換股日 22:10 通知時存下當天的持股,
+// 具名策略的實盤追蹤:stock_rust 在每個換股日 22:10 存下當天的持股(不通知的策略標記為紙上追蹤),
 // GET /api/v1/strategy-presets/{name}/track 依這些紀錄逐期計算實際表現(未扣成本)並與 0050 比較。
 
 // ErrPresetNotFound 表示具名策略不存在,且沒有任何換股紀錄(Data API 回 404)。
@@ -36,6 +36,7 @@ type StrategyTrackPeriod struct {
 	EtfWeight       int                    `json:"etf_weight"`
 	Cash            float64                `json:"cash"`
 	MarketFiltered  bool                   `json:"market_filtered"`
+	Paper           bool                   `json:"paper"`
 	Holdings        []StrategyTrackHolding `json:"holdings"`
 	StrategyReturn  *float64               `json:"strategy_return"`
 	EtfReturn       *float64               `json:"etf_return"`
@@ -135,17 +136,20 @@ func (ts *strategyTrackToolset) strategyTrack(ctx context.Context, _ *mcp.CallTo
 func strategyTrackSummary(e *StrategyTrackEnvelope, allHoldings bool) string {
 	var b summaryBuilder
 	if len(e.Periods) == 0 {
-		b.printf("具名策略「%s」還沒有換股紀錄:每個換股日 22:10 發換股通知時才會記錄當天的持股(或由 stock_rust 手動補記目前這一期)。", e.Preset)
+		b.printf("具名策略「%s」還沒有換股紀錄:每個換股日 22:10 才會記錄當天的持股(或由 stock_rust 手動補記目前這一期)。", e.Preset)
 		b.printf("\n免責聲明:%s", AnalysisDisclaimer)
 		return b.String()
 	}
-	b.printf("具名策略「%s」實盤追蹤(依換股通知當天記錄的持股,還原報酬、未扣交易成本):%s～%s 共 %d 期,累積 %s,同期持有 0050 %s,超額 %s 個百分點。",
+	b.printf("具名策略「%s」實盤追蹤(依換股日當天記錄的持股,還原報酬、未扣交易成本):%s～%s 共 %d 期,累積 %s,同期持有 0050 %s,超額 %s 個百分點。",
 		e.Preset, displayString(e.From), displayString(e.To), len(e.Periods),
 		displayPercent(e.CumulativeReturn), displayPercent(e.EtfCumulativeReturn), displayFloat(e.ExcessReturn))
 	for _, period := range e.Periods {
 		status := ""
 		if period.Ongoing {
 			status = "(持有中)"
+		}
+		if period.Paper {
+			status += "(紙上追蹤)"
 		}
 		b.printf("\n- %s → %s%s:組合 %s(策略部位 %s、0050 %s", period.Date, period.End, status,
 			displayPercent(period.PortfolioReturn), displayPercent(period.StrategyReturn), displayPercent(period.EtfReturn))
