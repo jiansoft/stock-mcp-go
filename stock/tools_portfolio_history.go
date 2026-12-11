@@ -24,20 +24,25 @@ type PortfolioMonth struct {
 
 // PortfolioHistory 是 portfolio/history endpoint 的完整回應;市值歷史不足時多數欄位為 nil。
 type PortfolioHistory struct {
-	MemberID                int64    `json:"member_id"`
-	DataAsOf                *string  `json:"data_as_of"`
-	From                    *string  `json:"from"`
-	StartValue              *float64 `json:"start_value"`
-	EndValue                *float64 `json:"end_value"`
-	Buys                    *float64 `json:"buys"`
-	Sells                   *float64 `json:"sells"`
-	ReturnPercent           *float64 `json:"return_percent"`
-	AnnualizedReturnPercent *float64 `json:"annualized_return_percent"`
-	MaxDrawdownPercent      *float64 `json:"max_drawdown_percent"`
-	MaxDrawdownPeak         *string  `json:"max_drawdown_peak"`
-	MaxDrawdownTrough       *string  `json:"max_drawdown_trough"`
-	BenchmarkReturnPercent  *float64 `json:"benchmark_return_percent"`
-	ExcessReturnPercent     *float64 `json:"excess_return_percent"`
+	MemberID      int64    `json:"member_id"`
+	DataAsOf      *string  `json:"data_as_of"`
+	From          *string  `json:"from"`
+	StartValue    *float64 `json:"start_value"`
+	EndValue      *float64 `json:"end_value"`
+	Buys          *float64 `json:"buys"`
+	Sells         *float64 `json:"sells"`
+	ReturnPercent *float64 `json:"return_percent"`
+	// Dividends 是期間入帳的現金股利;MoneyWeighted* 為資金加權報酬(XIRR,含現金股利)
+	// 換回同期與年化(未滿一年為 nil);舊版 API 皆為 nil。
+	Dividends                      *float64 `json:"dividends"`
+	MoneyWeightedReturnPercent     *float64 `json:"money_weighted_return_percent"`
+	MoneyWeightedAnnualizedPercent *float64 `json:"money_weighted_annualized_percent"`
+	AnnualizedReturnPercent        *float64 `json:"annualized_return_percent"`
+	MaxDrawdownPercent             *float64 `json:"max_drawdown_percent"`
+	MaxDrawdownPeak                *string  `json:"max_drawdown_peak"`
+	MaxDrawdownTrough              *string  `json:"max_drawdown_trough"`
+	BenchmarkReturnPercent         *float64 `json:"benchmark_return_percent"`
+	ExcessReturnPercent            *float64 `json:"excess_return_percent"`
 	// 以下為相對加權指數的風險指標(每日報酬、無風險利率以 0 計);成對交易日不足 20 天或舊版 API 為 nil。
 	Beta                       *float64         `json:"beta"`
 	AlphaPercent               *float64         `json:"alpha_percent"`
@@ -144,6 +149,13 @@ func portfolioHistoryText(h *PortfolioHistory, months int) string {
 	}
 	b.printf(";同期加權指數 %s,超額報酬 %s 個百分點。", displayPercent(h.BenchmarkReturnPercent), displayFloat(h.ExcessReturnPercent))
 	b.printf("\n市值 %s → %s,期間投入 %s、賣出 %s。", FormatCurrencyWithUnit(h.StartValue, CurrencyYuan), FormatCurrencyWithUnit(h.EndValue, CurrencyYuan), FormatCurrencyWithUnit(h.Buys, CurrencyYuan), FormatCurrencyWithUnit(h.Sells, CurrencyYuan))
+	if h.MoneyWeightedReturnPercent != nil {
+		b.printf("資金加權報酬(XIRR,含入帳股利 %s)%s", FormatCurrencyWithUnit(h.Dividends, CurrencyYuan), displayPercent(h.MoneyWeightedReturnPercent))
+		if h.MoneyWeightedAnnualizedPercent != nil {
+			b.printf("(年化 %s)", displayPercent(h.MoneyWeightedAnnualizedPercent))
+		}
+		b.printf(";和時間加權報酬的差距來自加減碼時點與股利。")
+	}
 	if h.MaxDrawdownPeak != nil {
 		b.printf("最大回撤 %s(%s 高點 → %s 低點)。", displayPercent(h.MaxDrawdownPercent), *h.MaxDrawdownPeak, displayString(h.MaxDrawdownTrough))
 	} else {
@@ -165,7 +177,7 @@ func portfolioHistoryText(h *PortfolioHistory, months int) string {
 			b.printf("\n- %s:%s%%(%s)", month.Month, formatFloat(month.ReturnPercent), displayPercent(month.BenchmarkReturnPercent))
 		}
 	}
-	b.printf("\n報酬已扣除買賣金額、只看股價,不含現金股利;查全部會員時,會員開始記錄當天的市值視為投入。")
+	b.printf("\n時間加權報酬已扣除買賣金額、只看股價,不含現金股利;查全部會員時,會員開始記錄當天的市值視為投入。")
 	b.printf("\n免責聲明:%s", AnalysisDisclaimer)
 	return b.String()
 }

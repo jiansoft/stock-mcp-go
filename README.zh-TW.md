@@ -10,7 +10,7 @@
 ## 功能特色
 
 - Stateless MCP Streamable HTTP endpoint，所有工具皆標示為唯讀
-- 由 `stock_rust` Data API 提供 79 個工具（除 `set_portfolio_targets` 與 `restore_portfolio_target_revision` 外皆唯讀）
+- 由 `stock_rust` Data API 提供 80 個工具（除 `set_portfolio_targets` 與 `restore_portfolio_target_revision` 外皆唯讀）
 - 回傳繁體中文摘要與可供程式處理的 structured content
 - 支援多組 MCP API Key 的建立、編輯、啟用、停用、輪替與撤銷
 - 使用 HMAC-SHA-256 與 server-side pepper 驗證 API Key，不保存明文 Key
@@ -66,7 +66,7 @@ stock-mcp-go
 | `get_dividend_yield_ranking` | API | 查詢上市櫃股票歷史殖利率排行 |
 | `screen_stocks` | API | 以白名單內的基本面、估值與財務體質條件（F 分數、毛利率、負債比、近四季自由現金流、最新季營益率，以及三率皆較去年同季上升的 `margins_yoy_up`）、最新月營收創歷史新高的 `revenue_record`、排除產業的 `exclude_industry_ids`（如金融業 17）、營收動能（連續年增月數、近 3 月累計年增率）、最新月營收下限（排除低基期）、RS 分數下限、外資／投信連續買超天數下限、近 20 根日線平均成交值下限（`min_avg_trade_value`，單位新台幣百萬元），以及 10 日內最新日線的官方本益比／股價淨值比上限（`max_pe`、`max_pb`；虧損股不通過本益比上限；`min_major_change` 為集保千張大戶持股比例近 `major_change_weeks` 週（預設 4）的增加下限，沒有大戶資料的股票不列入）篩選，可依 `pe_ratio`、`pb_ratio` 或 `magic_formula`（神奇公式：盈餘殖利率名次 + 資本報酬率名次，由小到大；每檔附 `earnings_yield_percent`、`return_on_capital_percent`、在本次篩選範圍內的 `magic_formula_rank` 與排名母體 `magic_formula_ranked_count`，以及分子分母 `operating_income_ttm`／`invested_capital`／`enterprise_value`，金融業沒有資料；單獨排序即為全市場排行）排序，GARP 條件 `max_peg`／`sort_by=peg`（本益比 ÷ 近四季 EPS 成長率，每檔附 `eps_ttm_growth_percent`、`peg_ratio`），低波動 `max_volatility_percent`／`max_beta` 與 `sort_by=volatility`／`beta`（近 240 日年化波動度、對加權指數 beta，每檔附 `volatility_percent`、`beta`）；每檔附 RS 分數、外資／投信連續買賣超、20 日均成交值與本益比／股價淨值比及日期。存股條件：`min_fill_rate_percent`（近 5 年、已觀察滿 120 個交易日的現金除息中 120 個交易日內填息的比例）、`max_avg_fill_days`、`min_dividend_years`（連續配發現金股利年數），營收加速 `min_revenue_acceleration_months`（從最新月往回年增率逐月提高的月數），股利成長 `min_dividend_growth_years`（完整年度現金股利連續不減少的年數），Minervini 趨勢模板 `trend_template`（均線多頭排列、站上年線、距 52 週高點 25% 內且離低點 30% 以上），以及籌碼集中 `min_holder_400_change`（400 張以上大戶持股比例變化）、`max_margin_change_percent`（近 20 筆融資餘額變化上限）；每檔附 `revenue_acceleration_months`、`dividend_growth_years`、`trend_template`、`margin_change_percent`、 `fill_rate_percent`、`avg_fill_days`、`dividend_years` |
 | `screen_canslim` | API | 以威廉·歐尼爾的 CANSLIM 選股:C 最新一季單季 EPS 對去年同季成長（預設 25%）、A 近 3 年每年 EPS 年增最低值與 ROE（預設不篩：2019-06 起台股回測 A、ROE 17% 與 60 日均線濾網都讓結果變差；帶 `include_annual_growth` 或 A 的門檻才套用，預設 25%／17%）、N `new_high_days` 個日曆天內創 52 週新高（預設 60）、L 相對強度（預設 80），可選 I（外資／投信連買）與 S（平均成交金額下限）；M 回報加權指數是否在 60 日均線之上（只供參考）。摘要附回測結論（C+N+L 扣成本年化中位數 38.4%、夏普 1.07）與具名策略 `CANSLIM`（C+N+L 加一半 0050）。門檻都可覆蓋，`skip_letters` 可拿掉 C、A、N、L；`screen_stocks` 與回測工具也接受同樣的 `min_eps_yoy_percent`、`min_annual_eps_growth_percent`、`new_high_days` |
-| `get_market_index_history` | API | 查詢台股加權指數歷史 |
+| `get_market_index_history` | API | 查詢台股加權指數歷史；每筆另附 `total_return_index`（發行量加權股價報酬指數，現金股利再投入，2003 起），摘要比較區間內不含息與含息漲幅 |
 | `get_dividend_calendar` | API | 查詢除權息與股利發放事件 |
 | `get_qfii_holding_ranking` | API | 查詢最新外資持股快照排行 |
 | `get_market_movers` | API | 查詢漲幅、跌幅或成交量排行，自動選擇盤中或收盤資料 |
@@ -105,7 +105,8 @@ stock-mcp-go
 | `get_cagr_ranking` | API | 查詢 M3～Y10 年化報酬率排行（可選只看股價、含股利或股利再投入），可依市場與產業篩選 |
 | `get_stock_cagr` | API | 查詢個股各期間的年化報酬率與總報酬 |
 | `get_portfolio_summary` | API | 個人持股總覽：市值、成本、未實現損益、已收股利、產業權重、市值加權殖利率／F 分數、組合本益比／股價淨值比（市值加權調和平均，排除虧損股）；每檔附官方本益比／股價淨值比、最新月營收年增率與連續年減月數、最新季三率與年增減方向（金融業除外）、近四季自由現金流，以及基本面警訊（營收連三月以上年減、三率皆降、營業虧損、近四季自由現金流為負），摘要列出有警訊持股；`member_id=0` 查所有成員 |
-| `get_portfolio_history` | API | 個人持股近 1～120 個月績效：時間加權報酬（排除買賣資金流，只計股價）、年化報酬、最大回撤、月報酬、加權指數對照，以及依每日報酬計算的 beta、年化 alpha、相關係數、追蹤誤差與波動率 |
+| `get_portfolio_history` | API | 個人持股近 1～120 個月績效：時間加權報酬（排除買賣資金流，只計股價）、年化報酬、最大回撤、月報酬、加權指數對照，依每日報酬計算的 beta、年化 alpha、相關係數、追蹤誤差與波動率，以及同期與年化的資金加權報酬（XIRR，含期間入帳的現金股利） |
+| `get_portfolio_contribution` | API | 個人持股在 `from`～`to`（預設近 30 天，最長 3660 天）每檔的損益貢獻：期初與期末價值（期間內買進的批次以成本為期初、賣出的以賣出金額為期末）、期間除權息的股利、貢獻、報酬與占合計比例，並列出貢獻最多與拖累最多的持股；`member_id` 選填 |
 | `get_holding_dividend_fill` | API | 個人持股（含 ETF；可用 `member_id` 指定會員，預設全部會員）最近 N 天（預設 365、30～730）的逐次除息填息狀態：填息價（前收）、最新收盤、是否填息與第幾個交易日填息、尚未填息差距（差距最大優先），附整體填息統計與每檔近 5 年填息紀錄（次數、填息次數、平均天數） |
 | `screen_etfs` | API | 篩選與排序台灣上市櫃 ETF（每天收盤後更新）：分類、投資地區、配息頻率、市場、關鍵字；可依成交值、規模、折溢價、近 12 個月殖利率、淨申購、含息報酬、受益人數排序；每檔附收盤、預估淨值與折溢價、規模、淨申購、配息與下次除息 |
 | `get_etf_detail` | API | 單檔 ETF 完整資料：分類、投信、追蹤指數、費率，收盤、預估淨值與折溢價（含近 20 筆平均）、規模、淨申購、受益人數、配息，市價與淨值含息報酬（1 週至 5 年）、近 1 年風險指標、前十大持股、行業比重、資產分佈與近期每日折溢價 |

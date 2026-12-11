@@ -10,6 +10,7 @@ package stock
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -459,13 +460,29 @@ func (ts *marketDataToolset) marketIndexHistory(ctx context.Context, _ *mcp.Call
 	if len(envelope.Points) > 0 {
 		// 指數依日期新到舊排序,第一筆就是最新一筆,直接取用組摘要。
 		latest := envelope.Points[0]
-		summary = fmt.Sprintf("取得台股大盤 TAIEX 指數共 %d 筆歷史資料(最新 %s:收盤指數 %s,漲跌 %s 點)。\n免責聲明:%s",
-			len(envelope.Points), latest.Date, displayFloat(latest.Index), displayFloat(latest.Change), AnalysisDisclaimer)
+		summary = fmt.Sprintf("取得台股大盤 TAIEX 指數共 %d 筆歷史資料(最新 %s:收盤指數 %s,漲跌 %s 點%s)。\n免責聲明:%s",
+			len(envelope.Points), latest.Date, displayFloat(latest.Index), displayFloat(latest.Change), totalReturnNote(envelope.Points), AnalysisDisclaimer)
 	}
 	return textResult(summary), MarketIndexHistoryOutput{
 		DataKind: "market_index_history", IsRealtime: false, Disclaimer: AnalysisDisclaimer,
 		DataAsOf: envelope.DataAsOf, Points: envelope.Points,
 	}, nil
+}
+
+// totalReturnNote 在有報酬指數時附上最新值與區間的含息、不含息漲幅,讓模型比較含息績效。
+func totalReturnNote(points []IndexPoint) string {
+	latest, oldest := points[0], points[len(points)-1]
+	if latest.TotalReturnIndex == nil {
+		return ""
+	}
+	note := fmt.Sprintf(";報酬指數(含息) %s", formatFloat(*latest.TotalReturnIndex))
+	if len(points) > 1 && oldest.TotalReturnIndex != nil && *oldest.TotalReturnIndex > 0 &&
+		oldest.Index != nil && *oldest.Index > 0 && latest.Index != nil {
+		note += fmt.Sprintf(";%s 起加權指數 %s%%、含息 %s%%", oldest.Date,
+			formatFloat(math.Round((*latest.Index / *oldest.Index - 1)*10000)/100),
+			formatFloat(math.Round((*latest.TotalReturnIndex / *oldest.TotalReturnIndex - 1)*10000)/100))
+	}
+	return note
 }
 
 // dividendCalendar 執行 get_dividend_calendar。
