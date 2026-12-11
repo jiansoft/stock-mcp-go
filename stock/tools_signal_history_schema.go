@@ -75,9 +75,9 @@ func groupBySchema(target string) *jsonschema.Schema {
 // rsScoreBoundSchema 描述相對強度分數上下限參數:1 至 99 的整數。
 func rsScoreBoundSchema(description string) *jsonschema.Schema {
 	return &jsonschema.Schema{
-		Type:    "integer",
-		Minimum: ptr(1.0),
-		Maximum: ptr(99.0),
+		Type:        "integer",
+		Minimum:     ptr(1.0),
+		Maximum:     ptr(99.0),
 		Description: description + ";99 最強,只算普通股;設定後沒有分數者(ETF、特別股、上市未滿 240 日)不列入",
 	}
 }
