@@ -29,6 +29,8 @@ type StrategyEdgeItem struct {
 	Recent  StrategyEdgeWindow  `json:"recent"`
 	Full    *StrategyEdgeWindow `json:"full"`
 	Verdict string              `json:"verdict"`
+	// Alert 為 false 代表紙上追蹤:策略沒有開換股通知,只記錄與比較。
+	Alert bool `json:"alert"`
 }
 
 // StrategyEdgeEnvelope 是 Data API 快取回應，保留實際成交假設與聲明。
@@ -95,7 +97,11 @@ func strategyEdgeSummary(e *StrategyEdgeEnvelope) string {
 		b.printf("\n  %s %s～%s（%d 個偏移）：扣成本年化中位數 %s，0050 %s，勝 0050 偏移 %s。", label, w.From, w.To, w.Offsets, displayPercent(w.MedianReturn), displayPercent(w.EtfMedianReturn), beat)
 	}
 	for _, item := range e.Strategies {
-		b.printf("\n- %s（%s 檢查）：%s。", item.Name, item.Checked, item.Verdict)
+		paper := ""
+		if !item.Alert {
+			paper = "（紙上追蹤、不通知）"
+		}
+		b.printf("\n- %s%s（%s 檢查）：%s。", item.Name, paper, item.Checked, item.Verdict)
 		window("近 24 個月", item.Recent)
 		if item.Full != nil {
 			window("全期", *item.Full)
